@@ -1077,6 +1077,7 @@ def get_trade_pnl():
             "quantity":    float(r.get("quantity")    or 0),
             "buy_amount":  float(r.get("buy_amount")  or 0),
             "sell_amount": float(r.get("sell_amount") or 0),
+            "buy_cost":    float(r.get("buy_cost")    or 0),
             "buy_is_virtual": bool(r.get("buy_is_virtual")),
             "pnl":         r.get("pnl"),
             "fee":         r.get("fee"),

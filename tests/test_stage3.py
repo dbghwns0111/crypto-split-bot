@@ -74,6 +74,35 @@ def test_update_order_status():
     assert order["filled_price"] == pytest.approx(2_990_000)
 
 
+def test_update_order_filled_sets_amount_to_filled_value():
+    """지정가보다 싸게 체결되면 amount 는 주문금액이 아니라 실제 체결금액이어야 한다."""
+    from database.order_repo import save_order, update_order, get_order
+    # 2026-12-25 ETH 150차 실제 사례: 2,110,000원 주문 → 2,108,000원 체결
+    save_order("ETH", "ORD-FILL", "buy", 2_110_000, 0.00947867, 19_999.99, 150)
+    update_order("ORD-FILL", "filled", filled_price=2_108_000, filled_at="2026-12-25 02:53:43")
+    assert get_order("ORD-FILL")["amount"] == pytest.approx(19_981.04)
+
+
+def test_update_order_cancel_keeps_amount():
+    from database.order_repo import save_order, update_order, get_order
+    save_order("ETH", "ORD-CXL", "buy", 2_110_000, 0.00947867, 19_999.99, 150)
+    update_order("ORD-CXL", "cancelled")
+    assert get_order("ORD-CXL")["amount"] == pytest.approx(19_999.99)
+
+
+def test_pnl_rounds_buy_cost_includes_buy_fee():
+    """실현손익 표의 매수금액 = 체결금액 + 매수 수수료 (빗썸 정산금액 19,989원)."""
+    from database.order_repo import save_order, update_order, get_pnl_rounds
+    save_order("ETH", "B-150", "buy", 2_110_000, 0.00947867, 19_999.99, 150)
+    update_order("B-150", "filled", filled_price=2_108_000, filled_at="2026-12-25 02:53:43")
+    save_order("ETH", "S-150", "sell", 2_120_000, 0.00947867, 20_094.78, 150)
+    update_order("S-150", "filled", filled_price=2_120_000, filled_at="2026-12-25 11:06:54")
+    r = get_pnl_rounds(["ETH"])[0]
+    assert r["buy_amount"] == pytest.approx(19_981.04)
+    assert r["buy_cost"] == pytest.approx(19_981.04 * 1.0004, abs=0.01)   # 19,989.03
+    assert round(r["buy_cost"]) == 19_989
+
+
 def test_get_open_orders():
     from database.order_repo import save_order, update_order, get_open_orders
     save_order("ETH", "ORD004", "buy", 3_000_000, 0.01, 30_000, 1)

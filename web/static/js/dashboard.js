@@ -2851,7 +2851,7 @@ function _renderTradePnl() {
         const sellP  = r.sell_price > 0 ? Math.round(r.sell_price).toLocaleString() + '원' : '-';
         const qty    = r.quantity || 0;
         const qtyStr = qty > 0 ? (qty < 1 ? qty.toFixed(6) : qty.toFixed(4)) : '-';
-        const amtStr = r.buy_amount > 0 ? Math.round(r.buy_amount).toLocaleString() + '원' : '-';
+        const amtStr = r.buy_cost > 0 ? Math.round(r.buy_cost).toLocaleString() + '원' : '-';  // 체결금액 + 매수 수수료 (빗썸 정산금액)
         const timeStr = r.filled_at ? r.filled_at.slice(0, 19).replace('T', ' ') : '-';
         let pnlCls = 'cs-pnl-zero', pnlStr = '-';
         if (r.pnl != null) {
@@ -2881,7 +2881,7 @@ function _renderTradePnl() {
             <thead><tr>
                 ${checkTh}
                 <th>심볼</th><th>차수번호</th><th>매수가</th><th>매도가</th>
-                <th>수량</th><th>주문금액</th><th>실현손익</th><th>체결시각</th>
+                <th>수량</th><th>매수금액</th><th>실현손익</th><th>체결시각</th>
             </tr></thead>
             <tbody>${rows}</tbody>
         </table>
@@ -2931,14 +2931,14 @@ function _exportTradesCsv() {
         _downloadCsv(`체결내역_${_tradesRangeLabel()}.csv`, headers, rows);
     } else if (_tradesActiveSubTab === 'pnl') {
         if (_pnlAll.length === 0) { _showAlert('내보낼 데이터가 없습니다.', 'warning'); return; }
-        const headers = ['심볼', '차수', '매수가', '매도가', '수량', '주문금액', '실현손익', '체결시각'];
+        const headers = ['심볼', '차수', '매수가', '매도가', '수량', '매수금액', '실현손익', '체결시각'];
         const rows = _pnlAll.map(r => [
             r.symbol,
             r.round_no ?? '',
             r.buy_price  > 0 ? Math.round(r.buy_price)  : '',
             r.sell_price > 0 ? Math.round(r.sell_price) : '',
             r.quantity || '',
-            r.buy_amount > 0 ? Math.round(r.buy_amount) : '',
+            r.buy_cost > 0 ? Math.round(r.buy_cost) : '',
             r.pnl != null ? Math.round(r.pnl) : '',
             r.filled_at ? r.filled_at.slice(0, 19).replace('T', ' ') : '',
         ]);

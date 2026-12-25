@@ -74,15 +74,21 @@ def update_order(
     filled_price: Optional[float] = None,
     filled_at: Optional[str] = None,
 ) -> None:
-    """주문 상태를 업데이트한다."""
+    """주문 상태를 업데이트한다.
+
+    체결(filled_price 있음)이면 amount 도 실제 체결금액(체결가 × 수량)으로 바꾼다.
+    지정가보다 유리한 값에 바로 체결되면(예: 2,110,000원 매수 주문 → 2,108,000원 체결)
+    주문 시 저장한 금액과 실제 금액이 달라지기 때문이다.
+    """
     now = now_kst_str()
     _conn().execute(
         """
         UPDATE orders
-        SET status = ?, filled_price = ?, filled_at = ?, updated_at = ?
+        SET status = ?, filled_price = ?, filled_at = ?, updated_at = ?,
+            amount = CASE WHEN ? IS NOT NULL THEN ROUND(? * quantity, 2) ELSE amount END
         WHERE order_id = ?
         """,
-        (status, filled_price, filled_at, now, order_id),
+        (status, filled_price, filled_at, now, filled_price, filled_price, order_id),
     )
     _conn().commit()
 
@@ -513,6 +519,9 @@ def get_pnl_rounds(
         fee, points = _round_fee_and_points(buy_a, sell_a, r.get("filled_at"), rate_cache)
         r["pnl"]    = round((sell_p - buy_p) * qty - fee + points, 0) if buy_p > 0 else None
         r["fee"]    = round(fee, 0)    if buy_p > 0 else None
+        # 매수 정산금액 = 체결금액 + 매수 수수료 (빗썸 거래내역의 "정산금액"과 같은 기준)
+        buy_fee = fee * buy_a / (buy_a + sell_a) if (buy_a + sell_a) > 0 else 0.0
+        r["buy_cost"] = round(buy_a + buy_fee, 2) if buy_a > 0 else 0.0
         r["points"] = round(points, 0) if buy_p > 0 else None
         r["buy_is_virtual"] = bool((r.get("buy_order_id") or "").startswith("virt-"))
         result.append(r)
