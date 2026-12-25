@@ -190,9 +190,11 @@ class TelegramNotifier:
 
     def send_sell_filled(
         self, symbol: str, price: float = 0, qty: float = 0,
-        round_no: int = 0, net_pnl: float = 0, buy_price: float = 0, **_: Any
+        round_no: int = 0, net_pnl: float = 0, buy_price: float = 0,
+        fee: float = None, points: float = 0, **_: Any
     ) -> bool:
-        return self.send(build_sell_filled(symbol, price, qty, round_no, net_pnl, buy_price))
+        return self.send(build_sell_filled(symbol, price, qty, round_no, net_pnl, buy_price,
+                                           fee=fee, points=points))
 
     def send_max_round(
         self, symbol: str, round_no: int = 0, max_rounds: int = 50, **_: Any

@@ -253,13 +253,40 @@ def build_sell_filled(
     round_no: int,
     net_pnl: float = 0.0,
     buy_price: float = 0.0,
+    fee: float = None,
+    points: float = 0.0,
 ) -> str:
-    """매도 체결 알림. 실현손익은 수수료가 이미 반영된 순손익이다."""
+    """매도 체결 알림. 실현손익은 수수료가 이미 반영된 순손익이다.
+
+    fee(매수+매도 수수료 합계)를 알면 "매도 정산 - 매수 정산 + 포인트 = 실현손익"을
+    정산표로 보여준다. 정산금액은 수수료를 반영한 값으로 빗썸 거래내역과 같은 기준이다.
+    매수가 주문가보다 싸게 체결되면 매도금액만으로는 손익이 안 맞아 보이기 때문이다.
+    매칭되는 매수 기록이 없으면(buy_price=0) 매도금액만 표시한다.
+    """
     foot = None
     if buy_price > 0:
         rate = (price - buy_price) / buy_price * 100
         sign = "+" if rate >= 0 else ""
         foot = f"수익률 {sign}{rate:.2f}% · 차수 {round_no} → {round_no - 1}"
+    if buy_price > 0 and fee is not None:
+        buy_amt, sell_amt = buy_price * quantity, price * quantity
+        total    = buy_amt + sell_amt
+        buy_fee  = fee * buy_amt / total if total > 0 else 0.0
+        body = rows([
+            ("매수가", krw(buy_price)),
+            ("매도가", krw(price)),
+            ("수량", f"{qty(quantity)} {symbol}"),
+            ("매도 정산", krw(sell_amt - (fee - buy_fee))),
+            ("매수 정산", signed(-(buy_amt + buy_fee))),
+            ("포인트", signed(points)),
+            ("실현손익", signed(net_pnl)),
+        ])
+        line = rule(body)
+        return card(
+            f"{ICON_SELL} {symbol} 매도 체결 · {round_no}차",
+            body[:3] + [line] + body[3:6] + [line] + body[6:],
+            foot=foot,
+        )
     return card(
         f"{ICON_SELL} {symbol} 매도 체결 · {round_no}차",
         rows([

@@ -600,6 +600,7 @@ class MagicSplit:
         buy_order = get_filled_buy_for_round(self._symbol, sold_round)
         buy_price = 0.0
         net_pnl   = 0.0
+        pnl: dict = {}
         if buy_order and buy_order.get("filled_price"):
             buy_price = float(buy_order["filled_price"])
             pnl = calc_pnl(buy_price, filled_price, qty, self._current_fee_rate, self._current_point_rate)
@@ -623,7 +624,8 @@ class MagicSplit:
         _log.info("매도 체결: %s 가격=%s 차수=%d 복원기준가=%s",
                   self._symbol, filled_price, self._current_round, self._reference_price)
         self._notify("sell_filled", price=filled_price, qty=qty,
-                     round_no=sold_round, net_pnl=net_pnl, buy_price=buy_price)
+                     round_no=sold_round, net_pnl=net_pnl, buy_price=buy_price,
+                     fee=pnl.get("fee"), points=pnl.get("points", 0.0))
 
     # ── 타임아웃 ──────────────────────────────────────────────────────────────
 

@@ -401,6 +401,18 @@ class TestTelegramNotifierConvenience:
             assert "ETH" in text
             assert "3,000,000" in text
 
+    def test_send_sell_filled_shows_settlement(self, notifier):
+        """2026-12-25 ETH 150차 실제 사례: 20,087 - 19,989 + 3 = 101원."""
+        from utils.math_utils import calc_pnl
+        p = calc_pnl(2_108_000, 2_120_000, 0.00947867, 0.04, 0.008)
+        with patch.object(notifier, "send", return_value=True) as m:
+            notifier.send_sell_filled("ETH", price=2_120_000, qty=0.00947867, round_no=150,
+                                      net_pnl=p["net"], buy_price=2_108_000,
+                                      fee=p["fee"], points=p["points"])
+        msg = m.call_args[0][0]
+        for text in ("2,108,000원", "20,087원", "-19,989원", "+3원", "+101원"):
+            assert text in msg
+
     def test_send_sell_filled_calls_send(self, notifier):
         with patch.object(notifier, "send", return_value=True) as mock_send:
             notifier.send_sell_filled("ETH", price=3_100_000, qty=0.01, round_no=0, net_pnl=5_000)
