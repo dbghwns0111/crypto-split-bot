@@ -6,6 +6,9 @@
 1. **숫자는 전부 <pre> 블록 안에 넣는다.** 텔레그램 기본 폰트는 비례폭이라
    공백으로는 절대 열이 맞지 않는다 — 한글 라벨은 글자마다 폭이 달라 더 심하다.
    _w() 가 한글을 2칸으로 세어 패딩하므로 <pre> 안에서만 정렬이 성립한다.
+   단, 안드로이드 텔레그램은 <pre> 안의 한글을 약 1.5칸으로 그린다. 기기와
+   무관하게 맞추려면 **숫자보다 앞에 오는 한글 글자 수를 모든 줄에서 같게**
+   해야 한다(체결 알림 fill_rows, 현황표 status_table 이 이 방식이다).
 2. **<pre> 안에는 이모지를 넣지 않는다.** 이모지 폭이 플랫폼마다 1~2칸을
    오가서 애써 맞춘 정렬이 깨진다. 색 이모지는 제목 줄과 <pre> 바깥 평문에만.
 
@@ -113,6 +116,16 @@ def rows(pairs, label_w: int = _LABEL_W, value_w: int = _VALUE_W,
     return [_rpad(label, lw) + _lpad(value, vw) for label, value in items]
 
 
+def fill_rows(items) -> list:
+    """체결 알림용 (라벨, 숫자, 단위) 줄 — 숫자 끝을 맞추고 단위는 그 뒤에 붙인다.
+
+    라벨은 반드시 한글 4글자(공백 없음)로 통일할 것. 글자 수가 다르면 한글 폭이
+    2칸이 아닌 기기(안드로이드)에서 숫자 열이 어긋난다.
+    """
+    nw = max(12, max(_w(num) for _, num, _ in items))
+    return [f"{label}  {_lpad(num, nw)}{unit}" for label, num, unit in items]
+
+
 def table(headers: list, data: list) -> list:
     """헤더 1줄 + 데이터 줄들의 표. 첫 열은 좌측, 나머지는 우측 정렬."""
     if not data:
@@ -128,8 +141,11 @@ def table(headers: list, data: list) -> list:
 
 
 def rule(lines: list) -> str:
-    """표 아래 합계선 — 표에서 가장 긴 줄의 폭에 맞춘다."""
-    return "─" * (max((_w(line) for line in lines), default=1) or 1)
+    """표 아래 합계선 — 표에서 가장 긴 줄의 폭에 맞춘다.
+
+    "─"(U+2500)는 안드로이드에서 숫자보다 넓게 그려져 줄바꿈되므로 ASCII "-" 를 쓴다.
+    """
+    return "-" * (max((_w(line) for line in lines), default=1) or 1)
 
 
 def is_card(text: str) -> bool:
@@ -239,10 +255,10 @@ def build_bot_stopped(
 def build_buy_filled(symbol: str, price: float, quantity: float,
                      round_no: int) -> str:
     """매수 체결 알림."""
-    return card(f"{ICON_BUY} {symbol} 매수 체결 · {round_no}차", rows([
-        ("체결가", krw(price)),
-        ("수량", f"{qty(quantity)} {symbol}"),
-        ("매수금액", krw(price * quantity)),
+    return card(f"{ICON_BUY} {symbol} 매수 체결 · {round_no}차", fill_rows([
+        ("체결가격", _num(price), "원"),
+        ("체결수량", qty(quantity), f" {symbol}"),
+        ("매수금액", _num(price * quantity), "원"),
     ]))
 
 
@@ -272,14 +288,14 @@ def build_sell_filled(
         buy_amt, sell_amt = buy_price * quantity, price * quantity
         total    = buy_amt + sell_amt
         buy_fee  = fee * buy_amt / total if total > 0 else 0.0
-        body = rows([
-            ("매수가", krw(buy_price)),
-            ("매도가", krw(price)),
-            ("수량", f"{qty(quantity)} {symbol}"),
-            ("매도 정산", krw(sell_amt - (fee - buy_fee))),
-            ("매수 정산", signed(-(buy_amt + buy_fee))),
-            ("포인트", signed(points)),
-            ("실현손익", signed(net_pnl)),
+        body = fill_rows([
+            ("매수가격", _num(buy_price), "원"),
+            ("매도가격", _num(price), "원"),
+            ("체결수량", qty(quantity), f" {symbol}"),
+            ("매도정산", _num(sell_amt - (fee - buy_fee)), "원"),
+            ("매수정산", signed(-(buy_amt + buy_fee), unit=""), "원"),
+            ("포인트분", signed(points, unit=""), "원"),
+            ("실현손익", signed(net_pnl, unit=""), "원"),
         ])
         line = rule(body)
         return card(
@@ -289,11 +305,11 @@ def build_sell_filled(
         )
     return card(
         f"{ICON_SELL} {symbol} 매도 체결 · {round_no}차",
-        rows([
-            ("체결가", krw(price)),
-            ("수량", f"{qty(quantity)} {symbol}"),
-            ("매도금액", krw(price * quantity)),
-            ("실현손익", signed(net_pnl)),
+        fill_rows([
+            ("체결가격", _num(price), "원"),
+            ("체결수량", qty(quantity), f" {symbol}"),
+            ("매도금액", _num(price * quantity), "원"),
+            ("실현손익", signed(net_pnl, unit=""), "원"),
         ]),
         foot=foot,
     )
@@ -495,8 +511,14 @@ def build_partial_fill_alert(
 
 # ── 정기 알림 ──────────────────────────────────────────────────────────────────
 
+# 현황표의 열 설명. 한글 머리줄은 <pre> 안에서 숫자 열과 맞지 않아 표 밖(부제)에 둔다.
+STATUS_COLUMNS = "종목 · 차수 · 현재가 · 오늘손익"
+
+
 def status_table(statuses: list) -> list:
     """종목별 현황 표 — 정각 알림과 /status 명령이 공유한다.
+
+    한글은 줄 맨 끝("중지됨")에만 둔다. 앞쪽에 있으면 그 줄의 뒤 열이 밀린다.
 
     statuses 각 원소: symbol, running, current_price, current_round,
                      max_rounds, today_pnl
@@ -505,13 +527,13 @@ def status_table(statuses: list) -> list:
     for s in statuses:
         sym = s["symbol"]
         if s.get("running"):
-            rnd = f"{s.get('current_round', 0)}/{s.get('max_rounds', 50)}차"
+            rnd = f"{s.get('current_round', 0)}/{s.get('max_rounds', 50)}"
             pnl = signed(s.get("today_pnl", 0), unit="")
         else:
-            rnd, pnl = "중지됨", "—"
+            rnd, pnl = "-", "중지됨"
         price = float(s.get("current_price") or 0)
-        data.append([sym, rnd, _num(price) if price > 0 else "—", pnl])
-    return table(["종목", "차수", "현재가", "오늘손익"], data)
+        data.append([sym, rnd, _num(price) if price > 0 else "-", pnl])
+    return table([""] * 4, data)[1:]
 
 
 def trigger_lines(statuses: list) -> list:
@@ -540,7 +562,7 @@ def build_hourly_status(hour: int, statuses: list) -> str:
         return card(title, foot="등록된 종목이 없습니다.")
 
     total = sum(float(s.get("today_pnl", 0) or 0) for s in statuses)
-    sub   = f"{len(running)}/{len(statuses)} 종목 실행중 · 오늘 {signed(total)}"
+    sub   = f"{len(running)}/{len(statuses)} 종목 실행중 · 오늘 {signed(total)}\n{STATUS_COLUMNS}"
 
     trig = trigger_lines(statuses)
     foot = ("대기 트리거\n" + "\n".join(trig)) if trig else None

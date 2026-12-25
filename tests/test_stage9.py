@@ -99,6 +99,37 @@ class TestBuildSellFilled:
         assert ICON_SELL in msg
 
 
+def _digit_ends(msg, hangul_w):
+    """<pre> 안 각 줄에서 마지막 숫자가 끝나는 위치 — 한글 폭을 hangul_w 칸으로 가정."""
+    import re
+    out = []
+    for line in msg.split("<pre>")[1].split("</pre>")[0].splitlines():
+        m = re.search(r"\d(?=\D*$)", line)
+        if m:
+            out.append(round(sum(hangul_w if ord(c) > 0x7F else 1 for c in line[:m.end()]), 3))
+    return out
+
+
+@pytest.mark.parametrize("hangul_w", [1.46, 2])   # 안드로이드 실측 / 고정폭 2칸
+class TestAlignmentOnAnyHangulWidth:
+    @pytest.mark.parametrize("msg", [
+        build_buy_filled("XRP", 1_090, 18.34862385, 131),
+        build_sell_filled("BTC", 66_750_000, 0.00030075, 195, 62, 66_500_000, 16.03, 3.21),
+        build_sell_filled("ETH", 2_120_000, 0.00947867, 150),
+    ])
+    def test_fill_messages(self, msg, hangul_w):
+        assert len(set(_digit_ends(msg, hangul_w))) == 1
+
+    def test_hourly_status(self, hangul_w):
+        base = {"running": True, "max_rounds": 200}
+        msg = build_hourly_status(12, [
+            {**base, "symbol": "BTC", "current_price": 66_531_000, "current_round": 194, "today_pnl": 1387},
+            {**base, "symbol": "XRP", "current_price": 1_093, "current_round": 9, "today_pnl": -77},
+            {"symbol": "USDT", "running": False, "current_price": 0},
+        ])
+        assert len(set(_digit_ends(msg, hangul_w))) == 1
+
+
 class TestBuildMaxRound:
     def test_contains_round_fraction(self):
         msg = build_max_round("ETH", 50, 50)
@@ -200,7 +231,7 @@ class TestBuildHourlyStatus:
 
     def test_running_symbol_shows_round(self):
         msg = build_hourly_status(10, [self._make_running("ETH", rnd=5)])
-        assert "5/50차" in msg
+        assert "5/50" in msg
 
     def test_positive_pnl_has_plus(self):
         msg = build_hourly_status(10, [self._make_running(pnl=12_400)])
@@ -219,9 +250,9 @@ class TestBuildHourlyStatus:
         statuses = [self._make_running("ETH"), self._make_running("USDT", 1_385, 1, 3_200, 8)]
         msg = build_hourly_status(10, statuses)
         assert "<pre>" in msg and "</pre>" in msg
-        lines = msg.splitlines()
-        assert any(l.startswith("ETH") and "3/50차" in l for l in lines)
-        assert any(l.startswith("USDT") and "1/50차" in l for l in lines)
+        lines = msg.replace("<pre>", "").splitlines()
+        assert any(l.startswith("ETH") and "3/50" in l for l in lines)
+        assert any(l.startswith("USDT") and "1/50" in l for l in lines)
 
     def test_summary_line_counts_running(self):
         statuses = [self._make_running("ETH"), self._make_running("USDT", 1_385, 1, 3_200, 8)]
@@ -283,7 +314,7 @@ class TestBuildDailyReport:
         msg = build_daily_report("2026-01-15", [
             self._make_symbol_data("ETH"), self._make_symbol_data("BTC"),
         ], 0, {})
-        assert "─" in msg
+        assert "----" in msg
         assert "합계" in msg
 
     def test_positive_grand_net_has_plus(self):

@@ -290,20 +290,20 @@ class TelegramCommandHandler:
         # 시작가·기준가는 /status 에서만 보여준다 (정각 알림은 표만)
         price_rows = [
             [s["symbol"],
-             mb._num(s["start_price"])     if s["start_price"]     else "—",
-             mb._num(s["reference_price"]) if s["reference_price"] else "—"]
+             mb._num(s["start_price"])     if s["start_price"]     else "-",
+             mb._num(s["reference_price"]) if s["reference_price"] else "-"]
             for s in statuses
             if s["start_price"] or s["reference_price"]
         ]
         if price_rows:
-            body.append("")
-            body += mb.table(["종목", "시작가", "기준가"], price_rows)
+            body += ["", "시작가 · 기준가"]
+            body += mb.table(["", "", ""], price_rows)[1:]
 
         trig = mb.trigger_lines(statuses)
         return mb.card(
             f"{icon} {title}",
             body,
-            sub=f"{len(running)}/{len(statuses)} 종목 실행중 · 오늘 {mb.signed(total)}",
+            sub=f"{len(running)}/{len(statuses)} 종목 실행중 · 오늘 {mb.signed(total)}\n{mb.STATUS_COLUMNS}",
             foot=("대기 트리거\n" + "\n".join(trig)) if trig else None,
         )
 
